@@ -1,4 +1,5 @@
 // WallpaperProvider removed
+import { setAuthTokenGetter } from "./lib/axios.js";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { Navigate, Route, Routes } from "react-router";
 import ChatPage from "./pages/ChatPage.jsx";
@@ -22,6 +23,16 @@ function App() {
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    setAuthTokenGetter(isSignedIn ? getToken : null);
+
+    return () => {
+        setAuthTokenGetter(null);
+    };
+  }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
     if (!isLoaded) return;
