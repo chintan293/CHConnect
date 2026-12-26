@@ -33,8 +33,10 @@ export const useChatStore = create(
                 ? state.selectedUser
                 : null,
           }));
+
         } catch (error) {
           console.log("Error in get Users", error.message);
+
         } finally {
           set({ isUsersLoading: false });
         }
@@ -45,8 +47,10 @@ export const useChatStore = create(
         try {
           const res = await axiosInstance.get("/messages/conversations");
           set({ conversations: res.data });
+
         } catch (error) {
           console.log("Error in getConversations", error.message);
+          
         } finally {
           set({ isConversationsLoading: false });
         }

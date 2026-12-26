@@ -1,21 +1,19 @@
 import multer from "multer";
 
-
-const MAX_FILE_SIZE = 25 * 1024 * 1024; //25mb
-
+const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25mb
 
 export const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_FILE_SIZE },
-    fileFilter: (req, res, cb) => {
-        const isImage = file.mimetype.startWith("image/");
-        const isVideo = file.mimetype.startWith("video/");
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE },
+  fileFilter: (req, file, cb) => {
+    const isImage = file.mimetype.startsWith("image/");
+    const isVideo = file.mimetype.startsWith("video/");
 
-        if(!isImage && !isVideo) {
-            cb(new Error("Only image and video uploads are allowed"));
-            return;
-        }
+    if (!isImage && !isVideo) {
+      cb(new Error("Only image and video uploads are allowed"));
+      return;
+    }
 
-        cb(null, true);
-    },
+    cb(null, true);
+  },
 });
