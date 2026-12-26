@@ -6,7 +6,6 @@ import { AvatarWithOnlineIndicator } from "./AvatarWithOnlineIndicator";
 import { ThemePresetPicker } from "../ThemePresetPicker";
 
 import { ThemeToggle } from "../ThemeToggle";
-import { WallpaperPicker } from "../WallpaperPicker";
 
 import { useChatStore } from "../../store/useChatStore";
 import { useSelectedConversation } from "../../hooks/useSelectedConversation";
@@ -17,6 +16,8 @@ export function ChatHeader() {
   const setSoundEnabled = useChatStore((state) => state.setSoundEnabled);
 
   const { activeConversation, isLargeScreen } = useSelectedConversation();
+  const typingUsers = useChatStore((state) => state.typingUsers);
+  const isTyping = activeConversation ? Boolean(typingUsers[activeConversation.id]) : false;
 
   return (
     <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-1.5 py-1.5 sm:gap-2 sm:px-2 sm:py-2">
@@ -51,7 +52,9 @@ export function ChatHeader() {
               {activeConversation.peer.name}
             </p>
             <p className="truncate text-xs text-muted">
-              {activeConversation.peer.isOnline ? (
+              {isTyping ? (
+                <span className="font-semibold text-emerald-500 animate-pulse">typing...</span>
+              ) : activeConversation.peer.isOnline ? (
                 <span className="font-medium text-success">Online</span>
               ) : (
                 "Offline"
@@ -70,7 +73,6 @@ export function ChatHeader() {
 
       <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5 sm:gap-1">
         <div className="hidden min-[400px]:contents">
-          <WallpaperPicker />
           <ThemePresetPicker />
         </div>
 

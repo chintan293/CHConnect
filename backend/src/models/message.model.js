@@ -20,7 +20,35 @@ const messageSchema = new mongoose.Schema({
     video: {
         type: String,
     },
-
+    audio: {
+        type: String,
+    },
+    fileUrl: {
+        type: String,
+    },
+    fileName: {
+        type: String,
+    },
+    fileSize: {
+        type: Number,
+    },
+    mimeType: {
+        type: String,
+    },
+    clientId: {
+        type: String,
+        unique: true,
+        sparse: true,
+    },
+    status: {
+        type: String,
+        enum: ["sent", "delivered", "read"],
+        default: "sent",
+    },
+    isRead: {
+        type: Boolean,
+        default: false,
+    },
     },
     { timestamps: true },
 );
