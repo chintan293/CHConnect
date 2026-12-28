@@ -15,6 +15,7 @@
     "@heroui/styles": "^3.2.2",
     "@tailwindcss/vite": "^4.3.3",
     "axios": "^1.19.0",
+    "browser-image-compression": "^2.0.2",
     "lucide-react": "^1.27.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

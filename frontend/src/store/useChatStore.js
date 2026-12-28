@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import imageCompression from "browser-image-compression";
 
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
@@ -21,7 +22,6 @@ export const useChatStore = create(
       composerText: "",
       isSoundEnabled: true,
       isSendingMedia: false,
-      isSendingMedia: false,
       uploadProgress: 0,
       typingUsers: {},
 
@@ -38,10 +38,8 @@ export const useChatStore = create(
                 ? state.selectedUser
                 : null,
           }));
-
         } catch (error) {
           console.log("Error in get Users", error.message);
-
         } finally {
           set({ isUsersLoading: false });
         }
@@ -52,10 +50,8 @@ export const useChatStore = create(
         try {
           const res = await axiosInstance.get("/messages/conversations");
           set({ conversations: res.data });
-
         } catch (error) {
           console.log("Error in getConversations", error.message);
-          
         } finally {
           set({ isConversationsLoading: false });
         }
@@ -65,7 +61,7 @@ export const useChatStore = create(
         if (!userId) return;
         set({ isMessagesLoading: true });
         try {
-          const res = await axiosInstance.get(`/messages/${userId}`);
+          const res = await axiosInstance.get(`/messages/${userId}?limit=50`);
           set({ messages: res.data });
           get().markMessagesAsRead(userId);
         } catch (error) {
@@ -90,7 +86,7 @@ export const useChatStore = create(
       },
 
       sendMessage: async (messageData, clientId = null) => {
-        const { selectedUser, messages } = get();
+        const { selectedUser } = get();
         if (!selectedUser) return false;
 
         const isFormData = messageData instanceof FormData;
@@ -98,29 +94,31 @@ export const useChatStore = create(
         try {
           const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, messageData, {
             onUploadProgress: (progressEvent) => {
-              if (isFormData) {
+              if (isFormData && progressEvent.total) {
                 const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
                 get().setUploadProgress(percentCompleted);
               }
-            }
+            },
           });
 
           const savedMessage = res.data;
 
           set((state) => {
-            // Reconcile optimistic message
             let newMessages = [...state.messages];
             if (clientId) {
               const optIndex = newMessages.findIndex((msg) => msg.clientId === clientId);
               if (optIndex !== -1) {
+                // Revoke temporary blob URL to free browser memory
+                if (newMessages[optIndex].image?.startsWith("blob:")) {
+                  URL.revokeObjectURL(newMessages[optIndex].image);
+                }
                 newMessages[optIndex] = savedMessage;
               } else {
                 newMessages.push(savedMessage);
               }
             } else {
-              // Deduplicate just in case
-              const exists = newMessages.find(m => m._id === savedMessage._id);
-              if(!exists) newMessages.push(savedMessage);
+              const exists = newMessages.find((m) => m._id === savedMessage._id);
+              if (!exists) newMessages.push(savedMessage);
             }
             return { messages: newMessages, composerText: "" };
           });
@@ -129,16 +127,16 @@ export const useChatStore = create(
         } catch (error) {
           console.error("Failed to send message", error);
           toast.error(error.response?.data?.message || "Failed to send message");
-          
+
           set((state) => {
-             if (clientId) {
-               return {
-                 messages: state.messages.map(msg => 
-                    msg.clientId === clientId ? { ...msg, status: "failed" } : msg
-                 )
-               }
-             }
-             return state;
+            if (clientId) {
+              return {
+                messages: state.messages.map((msg) =>
+                  msg.clientId === clientId ? { ...msg, status: "failed" } : msg
+                ),
+              };
+            }
+            return state;
           });
 
           return false;
@@ -176,10 +174,11 @@ export const useChatStore = create(
           if (String(newMessage.senderId) !== String(userId)) return;
 
           set((state) => {
-             // Prevent duplicates via clientId or _id
-             const exists = state.messages.some(m => m._id === newMessage._id || (m.clientId && m.clientId === newMessage.clientId));
-             if (exists) return state;
-             return { messages: [...state.messages, newMessage] };
+            const exists = state.messages.some(
+              (m) => m._id === newMessage._id || (m.clientId && m.clientId === newMessage.clientId)
+            );
+            if (exists) return state;
+            return { messages: [...state.messages, newMessage] };
           });
           get().markMessagesAsRead(userId);
         });
@@ -214,34 +213,34 @@ export const useChatStore = create(
       },
 
       initGlobalListener: () => {
-         const socket = useAuthStore.getState().socket;
-         if (!socket) return;
-         
-         socket.off("newMessage", get()._handleGlobalNewMessage);
-         socket.on("newMessage", get()._handleGlobalNewMessage);
+        const socket = useAuthStore.getState().socket;
+        if (!socket) return;
 
-         socket.off("connect", get()._handleSocketConnect);
-         socket.on("connect", get()._handleSocketConnect);
+        socket.off("newMessage", get()._handleGlobalNewMessage);
+        socket.on("newMessage", get()._handleGlobalNewMessage);
+
+        socket.off("connect", get()._handleSocketConnect);
+        socket.on("connect", get()._handleSocketConnect);
       },
 
       _handleSocketConnect: () => {
-         get().getConversations();
-         const activeId = get().activeConversationId;
-         if (activeId) {
-           get().getMessages(activeId);
-         }
+        get().getConversations();
+        const activeId = get().activeConversationId;
+        if (activeId) {
+          get().getMessages(activeId);
+        }
       },
 
-      _handleGlobalNewMessage: (newMessage) => {
-         get().getConversations();
+      _handleGlobalNewMessage: () => {
+        get().getConversations();
       },
 
       cleanupGlobalListener: () => {
-         const socket = useAuthStore.getState().socket;
-         if (socket) {
-           socket.off("newMessage", get()._handleGlobalNewMessage);
-           socket.off("connect", get()._handleSocketConnect);
-         }
+        const socket = useAuthStore.getState().socket;
+        if (socket) {
+          socket.off("newMessage", get()._handleGlobalNewMessage);
+          socket.off("connect", get()._handleSocketConnect);
+        }
       },
 
       setSelectedUser: (selectedUser) => set({ selectedUser }),
@@ -290,16 +289,9 @@ export const useChatStore = create(
         if (!conversationId || !file) return false;
 
         const clientId = `tmp_${Date.now()}_${Math.random()}`;
-        const formData = new FormData();
-        formData.append("media", file);
-        formData.append("clientId", clientId);
-
         const myId = useAuthStore.getState().user?._id;
-        // Basic optimistic UI for media - only text is "Sending media...", since we don't have the URL yet.
         const isImage = file.type.startsWith("image/");
-        const isVideo = file.type.startsWith("video/");
-        const isAudio = file.type.startsWith("audio/");
-        
+
         let optimisticMsg = {
           _id: clientId,
           clientId,
@@ -309,20 +301,41 @@ export const useChatStore = create(
           createdAt: new Date().toISOString(),
         };
 
-        // If it's an image, we can try to create a local preview blob
+        // Match schema field name `image` so local blob preview renders immediately
         if (isImage) {
-           optimisticMsg.imageUrl = URL.createObjectURL(file);
+          optimisticMsg.image = URL.createObjectURL(file);
         } else {
-           optimisticMsg.fileName = file.name;
-           optimisticMsg.fileSize = file.size;
+          optimisticMsg.fileName = file.name;
+          optimisticMsg.fileSize = file.size;
         }
 
         set((state) => ({
           messages: [...state.messages, optimisticMsg],
+          isSendingMedia: true,
+          uploadProgress: 0,
         }));
 
-        set({ isSendingMedia: true, uploadProgress: 0 });
         try {
+          let fileToUpload = file;
+
+          // Compress images on client side to ~250KB before sending over network
+          if (isImage && file.size > 250 * 1024) {
+            try {
+              const compressed = await imageCompression(file, {
+                maxSizeMB: 0.25,
+                maxWidthOrHeight: 1280,
+                useWebWorker: true,
+              });
+              fileToUpload = new File([compressed], file.name, { type: compressed.type });
+            } catch (compErr) {
+              console.warn("Image compression skipped, uploading original:", compErr);
+            }
+          }
+
+          const formData = new FormData();
+          formData.append("media", fileToUpload);
+          formData.append("clientId", clientId);
+
           return await get().sendMessage(formData, clientId);
         } finally {
           set({ isSendingMedia: false });
