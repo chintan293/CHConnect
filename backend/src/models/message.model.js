@@ -53,6 +53,11 @@ const messageSchema = new mongoose.Schema({
     { timestamps: true },
 );
 
+// Compound indexes for fast 1-on-1 chat history pagination & unread message queries
+messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1 });
+messageSchema.index({ receiverId: 1, senderId: 1, createdAt: -1 });
+messageSchema.index({ receiverId: 1, status: 1 });
+
 const Message = mongoose.model("Message", messageSchema);
 
 export default Message;
