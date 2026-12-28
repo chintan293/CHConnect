@@ -90,4 +90,4 @@ io.on("connection", async (socket) => {
     });
 });
 
-export { app, server, io, getReceiverSocketId };
+export { app, server, io, getReceiverSocketId , pubClient};
