@@ -171,25 +171,31 @@ export async function sendMessage(req, res) {
     await newMessage.save();
 
     // Added if
-    if (!isReceiverOnline) {
-      await notificationQueue.add(
-        "CHConnect-offline-alert",
-        {
-          senderId: senderId.toString(),
-          receiverId: receiverId.toString(),
-          senderName: req.user.fullName || "Someone",
-        },
-        {
-          // Deduplicates rapid messages from the same sender to the same receiver
-          jobId: `alert-${senderId.toString()}-${receiverId.toString()}`,
-          delay: 15000, // 15-second WhatsApp-style grace window
-          attempts: 3,
-          backoff: { type: "exponential", delay: 2000 },
-          removeOnComplete: true,
-          removeOnFail: 50,
-        }
-      );
+        // Inside sendMessage, right after `await newMessage.save();`:
+    if (!isReceiverOnline && notificationQueue) {
+      try {
+        await notificationQueue.add(
+          "whatsapp-offline-alert",
+          {
+            senderId: senderId.toString(),
+            receiverId: receiverId.toString(),
+            senderName: req.user.fullName || "Someone",
+          },
+          {
+            jobId: `alert_${senderId.toString()}_${receiverId.toString()}`,
+            delay: 15000,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 2000 },
+            removeOnComplete: true,
+            removeOnFail: 50,
+          }
+        );
+      } catch (queueError) {
+        // Log queue issues without breaking message delivery
+        console.error("Failed to queue offline notification:", queueError.message);
+      }
     }
+
 
     // Invalidate chat cache so next refresh gets the new message
     if (pubClient) {
