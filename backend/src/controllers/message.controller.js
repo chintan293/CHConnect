@@ -175,7 +175,7 @@ export async function sendMessage(req, res) {
     if (!isReceiverOnline && notificationQueue) {
       try {
         await notificationQueue.add(
-          "whatsapp-offline-alert",
+          "CHConnect-offline-alert",
           {
             senderId: senderId.toString(),
             receiverId: receiverId.toString(),
