@@ -1,10 +1,13 @@
 import { Queue, Worker } from "bullmq";
-import { pubClient } from "./socket.js";
+import Redis from "ioredis";
 import nodemailer from "nodemailer";
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
 
-const connection = pubClient.duplicate();
+const connection = new Redis(process.env.UPSTASH_REDIS_URL, {
+  maxRetriesPerRequest: null,
+  enableReadyCheck: false,
+});
 
 export const notificationQueue = new Queue("CHConnect-offline-alerts", {
   connection,

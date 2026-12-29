@@ -2,6 +2,7 @@ import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
 import { hasImageKitConfig, uploadChatMedia } from "../lib/imagekit.js";
 import { getReceiverSocketId, io, pubClient } from "../lib/socket.js";
+import { notificationQueue } from "../lib/queue.js";
 
 // added - Helper to create a consistent Redis cache key for any 1-on-1 chat
 const getChatCacheKey = (id1, id2) => {
@@ -170,8 +171,6 @@ export async function sendMessage(req, res) {
 
     await newMessage.save();
 
-    // Added if
-        // Inside sendMessage, right after `await newMessage.save();`:
     if (!isReceiverOnline && notificationQueue) {
       try {
         await notificationQueue.add(
@@ -195,7 +194,6 @@ export async function sendMessage(req, res) {
         console.error("Failed to queue offline notification:", queueError.message);
       }
     }
-
 
     // Invalidate chat cache so next refresh gets the new message
     if (pubClient) {
