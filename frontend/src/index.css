@@ -2,12 +2,19 @@
 @import "@heroui/styles";
 @import "./styles/heroui-theme-presets.css";
 
-body {
+html,
+body,
+#root {
   margin: 0;
+  padding: 0;
   width: 100%;
-  min-height: 100dvh;
-  overflow-x: hidden;
-  overscroll-behavior-y: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* HeroUI's dark fallback uses prefers-color-scheme but forgot [data-theme="light"], so OS dark +
@@ -61,4 +68,50 @@ body {
   100% {
     transform: translateX(100%);
   }
+}
+
+/* Smooth Apple iMessage-style bubble pop-in */
+@keyframes messagePop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-message-pop {
+  animation: messagePop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Frosted glass surface for sticky headers and message composer */
+.apple-glass {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Safe area bottom padding for modern iPhones & gesture-bar Androids */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Slim macOS / iOS style custom scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.6);
 }

@@ -97,6 +97,7 @@ io.on("connection", async (socket) => {
                 clientId,
                 status: initialStatus,
                 isRead: false,
+                createdAt: new Date(),
             });
 
             // 1. Broadcast immediately to receiver before DB write completes
