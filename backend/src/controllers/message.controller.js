@@ -170,6 +170,27 @@ export async function sendMessage(req, res) {
 
     await newMessage.save();
 
+    // Added if
+    if (!isReceiverOnline) {
+      await notificationQueue.add(
+        "CHConnect-offline-alert",
+        {
+          senderId: senderId.toString(),
+          receiverId: receiverId.toString(),
+          senderName: req.user.fullName || "Someone",
+        },
+        {
+          // Deduplicates rapid messages from the same sender to the same receiver
+          jobId: `alert-${senderId.toString()}-${receiverId.toString()}`,
+          delay: 15000, // 15-second WhatsApp-style grace window
+          attempts: 3,
+          backoff: { type: "exponential", delay: 2000 },
+          removeOnComplete: true,
+          removeOnFail: 50,
+        }
+      );
+    }
+
     // Invalidate chat cache so next refresh gets the new message
     if (pubClient) {
       await pubClient.del(getChatCacheKey(senderId, receiverId));

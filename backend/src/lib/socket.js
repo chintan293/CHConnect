@@ -3,6 +3,7 @@ import http from "http";
 import { Server } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import Redis from "ioredis";
+import Message from "../models/message.model.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -54,6 +55,29 @@ io.on("connection", async (socket) => {
 
         // 3. Store online user in Redis & broadcast updated online list
         await pubClient.sadd("online_users", userId.toString());
+
+        //modified
+        // 1. Find all undelivered ("sent") messages waiting for this user
+        const undeliveredSenders = await Message.distinct("senderId", {
+        receiverId: userId,
+        status: "sent",
+        });
+
+        if (undeliveredSenders.length > 0) {
+        // 2. Upgrade them to "delivered" in MongoDB
+        await Message.updateMany(
+            { receiverId: userId, status: "sent" },
+            { $set: { status: "delivered" } }
+        );
+
+        // 3. Notify each online sender in real time so their single tick becomes a double tick
+        undeliveredSenders.forEach((sId) => {
+            io.to(sId.toString()).emit("messagesDelivered", {
+            receiverId: userId.toString(),
+            });
+        });
+        }
+
         const onlineUsers = await pubClient.smembers("online_users");
         io.emit("getOnlineUsers", onlineUsers);
     }

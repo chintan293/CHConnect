@@ -57,17 +57,51 @@ export const useChatStore = create(
         }
       },
 
+      // it's load more messages (scroll down)--modified
+      hasMoreMessages: true,
+      isLoadingMore: false,
+
+      // Update your existing getMessages to reset hasMoreMessages:
       getMessages: async (userId) => {
         if (!userId) return;
-        set({ isMessagesLoading: true });
+        set({ isMessagesLoading: true, hasMoreMessages: true });
         try {
           const res = await axiosInstance.get(`/messages/${userId}?limit=50`);
-          set({ messages: res.data });
+          set({
+            messages: res.data,
+            hasMoreMessages: res.data.length === 50,
+          });
           get().markMessagesAsRead(userId);
         } catch (error) {
           toast.error(error.response?.data?.message || "Failed to load messages");
         } finally {
           set({ isMessagesLoading: false });
+        }
+      },
+
+      // Add this new action to prepend older messages without resetting the chat
+      loadOlderMessages: async (userId) => {
+        const { messages, isLoadingMore, hasMoreMessages } = get();
+        if (!userId || isLoadingMore || !hasMoreMessages || messages.length === 0) return;
+
+        const oldestMessage = messages[0];
+        set({ isLoadingMore: true });
+
+        try {
+          const res = await axiosInstance.get(
+            `/messages/${userId}?limit=50&before=${encodeURIComponent(oldestMessage.createdAt)}`
+          );
+          const olderMessages = res.data;
+
+          set((state) => ({
+            // Prepend older messages before current messages
+            messages: [...olderMessages, ...state.messages],
+            hasMoreMessages: olderMessages.length === 50,
+          }));
+        } catch (error) {
+          toast.error("Failed to load older messages");
+        } finally {
+          set({ isLoadingMore: false });
         }
       },
 
@@ -169,6 +203,7 @@ export const useChatStore = create(
         socket.off("typing");
         socket.off("stopTyping");
         socket.off("messagesRead");
+        socket.off("messagesDelivered");
 
         socket.on("newMessage", (newMessage) => {
           if (String(newMessage.senderId) !== String(userId)) return;
@@ -195,6 +230,16 @@ export const useChatStore = create(
           }));
         });
 
+        socket.on("messagesDelivered", ({ receiverId }) => {
+          if (String(receiverId) === String(userId)) {
+            set((state) => ({
+              messages: state.messages.map((msg) =>
+                msg.status === "sent" ? { ...msg, status: "delivered" } : msg
+              ),
+            }));
+          }
+        });
+
         socket.on("messagesRead", ({ readerId }) => {
           if (String(readerId) === String(userId)) {
             set((state) => ({
@@ -210,6 +255,7 @@ export const useChatStore = create(
         socket?.off("typing");
         socket?.off("stopTyping");
         socket?.off("messagesRead");
+        socket?.off("messagesDelivered");
       },
 
       initGlobalListener: () => {
@@ -265,7 +311,7 @@ export const useChatStore = create(
         const messageText = get().composerText.trim();
         if (!conversationId || !messageText) return false;
 
-        const myId = useAuthStore.getState().user?._id;
+        const myId = useAuthStore.getState().authUser?._id;
         const clientId = `tmp_${Date.now()}_${Math.random()}`;
         const optimisticMsg = {
           _id: clientId,
@@ -289,7 +335,7 @@ export const useChatStore = create(
         if (!conversationId || !file) return false;
 
         const clientId = `tmp_${Date.now()}_${Math.random()}`;
-        const myId = useAuthStore.getState().user?._id;
+        const myId = useAuthStore.getState().authUser?._id;
         const isImage = file.type.startsWith("image/");
 
         let optimisticMsg = {
