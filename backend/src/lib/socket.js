@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import { createAdapter } from "@socket.io/redis-adapter";
 import Redis from "ioredis";
 import Message from "../models/message.model.js";
+import { notificationQueue } from "./queue.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -56,31 +57,88 @@ io.on("connection", async (socket) => {
         // 3. Store online user in Redis & broadcast updated online list
         await pubClient.sadd("online_users", userId.toString());
 
-        //modified
         // 1. Find all undelivered ("sent") messages waiting for this user
         const undeliveredSenders = await Message.distinct("senderId", {
-        receiverId: userId,
-        status: "sent",
+            receiverId: userId,
+            status: "sent",
         });
 
         if (undeliveredSenders.length > 0) {
-        // 2. Upgrade them to "delivered" in MongoDB
-        await Message.updateMany(
-            { receiverId: userId, status: "sent" },
-            { $set: { status: "delivered" } }
-        );
+            // 2. Upgrade them to "delivered" in MongoDB
+            await Message.updateMany(
+                { receiverId: userId, status: "sent" },
+                { $set: { status: "delivered" } }
+            );
 
-        // 3. Notify each online sender in real time so their single tick becomes a double tick
-        undeliveredSenders.forEach((sId) => {
-            io.to(sId.toString()).emit("messagesDelivered", {
-            receiverId: userId.toString(),
+            // 3. Notify each online sender in real time so their single tick becomes a double tick
+            undeliveredSenders.forEach((sId) => {
+                io.to(sId.toString()).emit("messagesDelivered", {
+                    receiverId: userId.toString(),
+                });
             });
-        });
         }
 
         const onlineUsers = await pubClient.smembers("online_users");
         io.emit("getOnlineUsers", onlineUsers);
     }
+
+    // Fast WebSocket path for instant text delivery (<10ms to receiver)
+    socket.on("sendTextMessage", async ({ receiverId, text, clientId, senderName }, callback) => {
+        try {
+            if (!userId || !receiverId || !text?.trim()) return;
+
+            const isReceiverOnline = await pubClient.sismember("online_users", receiverId.toString());
+            const initialStatus = isReceiverOnline ? "delivered" : "sent";
+
+            const tempMessage = new Message({
+                senderId: userId,
+                receiverId,
+                text: text.trim(),
+                clientId,
+                status: initialStatus,
+                isRead: false,
+            });
+
+            // 1. Broadcast immediately to receiver before DB write completes
+            if (isReceiverOnline) {
+                io.to(receiverId.toString()).emit("newMessage", tempMessage);
+            }
+
+            // 2. Acknowledge back to sender immediately
+            if (callback) callback({ success: true, message: tempMessage });
+
+            // 3. Persist to MongoDB & invalidate Redis cache asynchronously
+            await tempMessage.save();
+            const cacheKey = `chat:${[userId.toString(), receiverId.toString()].sort().join(":")}`;
+            await pubClient.del(cacheKey);
+
+            if (!isReceiverOnline && notificationQueue) {
+                try {
+                    await notificationQueue.add(
+                        "CHConnect-offline-alert",
+                        {
+                            senderId: userId.toString(),
+                            receiverId: receiverId.toString(),
+                            senderName: senderName || "Someone",
+                        },
+                        {
+                            jobId: `alert_${userId.toString()}_${receiverId.toString()}`,
+                            delay: 15000,
+                            attempts: 3,
+                            backoff: { type: "exponential", delay: 2000 },
+                            removeOnComplete: true,
+                            removeOnFail: 50,
+                        }
+                    );
+                } catch (queueError) {
+                    console.error("Failed to queue offline notification:", queueError.message);
+                }
+            }
+        } catch (err) {
+            console.error("Socket sendTextMessage error:", err);
+            if (callback) callback({ success: false });
+        }
+    });
 
     // Route typing events to receiver's personal userId room
     socket.on("typing", ({ receiverId }) => {
@@ -114,4 +172,4 @@ io.on("connection", async (socket) => {
     });
 });
 
-export { app, server, io, getReceiverSocketId , pubClient};
+export { app, server, io, getReceiverSocketId, pubClient };

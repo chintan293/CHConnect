@@ -311,7 +311,9 @@ export const useChatStore = create(
         const messageText = get().composerText.trim();
         if (!conversationId || !messageText) return false;
 
-        const myId = useAuthStore.getState().authUser?._id;
+        const authUser = useAuthStore.getState().authUser;
+        const socket = useAuthStore.getState().socket;
+        const myId = authUser?._id;
         const clientId = `tmp_${Date.now()}_${Math.random()}`;
         const optimisticMsg = {
           _id: clientId,
@@ -327,6 +329,35 @@ export const useChatStore = create(
           messages: [...state.messages, optimisticMsg],
           composerText: "",
         }));
+
+        if (socket?.connected) {
+          socket.emit(
+            "sendTextMessage",
+            {
+              receiverId: conversationId,
+              text: messageText,
+              clientId,
+              senderName: authUser?.fullName,
+            },
+            (response) => {
+              if (response?.success && response.message) {
+                set((state) => ({
+                  messages: state.messages.map((msg) =>
+                    msg.clientId === clientId ? response.message : msg
+                  ),
+                }));
+                get().getConversations();
+              } else {
+                set((state) => ({
+                  messages: state.messages.map((msg) =>
+                    msg.clientId === clientId ? { ...msg, status: "failed" } : msg
+                  ),
+                }));
+              }
+            }
+          );
+          return true;
+        }
 
         return get().sendMessage({ text: messageText, clientId }, clientId);
       },
