@@ -1,15 +1,12 @@
 import { Queue, Worker } from "bullmq";
-import Redis from "ioredis";
+import { pubClient } from "./socket.js";
 import nodemailer from "nodemailer";
 import User from "../models/user.model.js";
 import Message from "../models/message.model.js";
 
-const connection = new Redis(process.env.UPSTASH_REDIS_URL, {
-  maxRetriesPerRequest: null,
-  enableReadyCheck: false,
-});
+const connection = pubClient.duplicate();
 
-export const notificationQueue = new Queue("whatsapp-offline-alerts", {
+export const notificationQueue = new Queue("CHConnect-offline-alerts", {
   connection,
 });
 
@@ -22,7 +19,7 @@ const transporter = nodemailer.createTransport({
 });
 
 const notificationWorker = new Worker(
-  "whatsapp-offline-alerts",
+  "CHConnect-offline-alerts",
   async (job) => {
     const { senderId, receiverId, senderName } = job.data;
 
@@ -62,7 +59,7 @@ const notificationWorker = new Worker(
 
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
       console.log(
-        `[BullMQ WhatsApp Alert] To: ${receiver.email} | ${countLabel} | Latest: "${latestPreview}"`
+        `[BullMQ CHConnect Alert] To: ${receiver.email} | ${countLabel} | Latest: "${latestPreview}"`
       );
       return;
     }
