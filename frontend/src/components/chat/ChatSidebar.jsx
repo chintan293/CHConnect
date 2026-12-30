@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { getInitials, useSelectedConversation } from "../../hooks/useSelectedConversation";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useChatStore } from "../../store/useChatStore";
 import { APP_NAME, AppLogo } from "../AppLogo";
+import { ProfileEditor } from "../ProfileEditor";
 import { UserButton } from "@clerk/react";
 
 import { SearchField, Tabs } from "@heroui/react";
-import { MessageSquareIcon, UsersIcon } from "lucide-react";
+import { MessageSquareIcon, UserPenIcon, UsersIcon, XIcon } from "lucide-react";
 import { ConversationRow } from "./ConversationRow";
 
 function mapUserForList(user, onlineUsers) {
@@ -26,9 +28,9 @@ function mapUserForList(user, onlineUsers) {
 }
 
 function ChatSidebar() {
-  const conversations = useChatStore((state) => state.conversations);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  console.log(conversations);
+  const conversations = useChatStore((state) => state.conversations);
   const users = useChatStore((state) => state.users);
 
   const searchQuery = useChatStore((state) => state.searchQuery);
@@ -40,6 +42,7 @@ function ChatSidebar() {
   const setActiveConversationId = useChatStore((state) => state.setActiveConversationId);
 
   const onlineUsers = useAuthStore((state) => state.onlineUsers);
+  const authUser = useAuthStore((state) => state.authUser);
 
   const { activeConversationId, isLargeScreen } = useSelectedConversation();
 
@@ -70,6 +73,25 @@ function ChatSidebar() {
           <p className="flex-1 truncate text-lg font-bold tracking-tight sm:text-[22px]">
             {APP_NAME}
           </p>
+
+          <button
+            type="button"
+            onClick={() => setIsProfileOpen(true)}
+            title="Edit profile & bio"
+            aria-label="Edit profile & bio"
+            className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/60 bg-surface transition hover:opacity-85"
+          >
+            {authUser?.profilePic ? (
+              <img
+                src={authUser.profilePic}
+                alt={authUser.fullName || "Profile"}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <UserPenIcon className="size-4 text-foreground/80" />
+            )}
+          </button>
+
           <UserButton
             appearance={{
               elements: {
@@ -150,6 +172,31 @@ function ChatSidebar() {
           )}
         </Tabs.Panel>
       </Tabs>
+
+      {isProfileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setIsProfileOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-border/50 bg-background p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-foreground">Profile</h2>
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen(false)}
+                aria-label="Close profile editor"
+                className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-surface"
+              >
+                <XIcon className="h-4 w-4 text-muted" />
+              </button>
+            </div>
+            <ProfileEditor />
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

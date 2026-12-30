@@ -21,6 +21,13 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: "",
     },
+    // Add
+    bio: {
+        type: String,
+        default: "Hey there! I am using CHConnect.",
+        maxlength: 140,
+    },
+
     }, 
     {timestamps: true}, //createdAt , updatedAt
 );
