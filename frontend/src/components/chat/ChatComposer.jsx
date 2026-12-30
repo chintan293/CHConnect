@@ -1,6 +1,7 @@
 import { Button, TextArea } from "@heroui/react";
 import { Paperclip, LoaderIcon, SendHorizontalIcon, Smile } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import toast from "react-hot-toast";
 import useKeyboardSound from "../../hooks/useKeyboardSound";
 import { useChatStore } from "../../store/useChatStore";
 import { useSelectedConversation } from "../../hooks/useSelectedConversation";
@@ -22,6 +23,7 @@ export function ChatComposer() {
   const { playRandomKeyStrokeSound } = useKeyboardSound();
   const mediaInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const textAreaRef = useRef(null);
 
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
@@ -29,13 +31,26 @@ export function ChatComposer() {
     if (isSoundEnabled) playRandomKeyStrokeSound();
   };
 
+  const focusInput = () => {
+    requestAnimationFrame(() => {
+      textAreaRef.current?.focus();
+    });
+  };
+
   const handleSend = async () => {
+    if (!composerText.trim()) return;
+
+    // Keep mobile keyboard locked open immediately on tap
+    focusInput();
+
     if (activeConversationId) {
       sendStopTyping(activeConversationId);
     }
     setShowEmojiPicker(false);
     const didSendMessage = await sendTextMessage(activeConversationId);
     if (didSendMessage) playSoundIfEnabled();
+
+    focusInput();
   };
 
   const handleComposerTextChange = (event) => {
@@ -58,8 +73,8 @@ export function ChatComposer() {
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-       toast.error("File is too large. Maximum allowed size is 10 MB.");
-       return;
+      toast.error("File is too large. Maximum allowed size is 10 MB.");
+      return;
     }
 
     const didSendMessage = await sendMediaMessage({
@@ -73,6 +88,8 @@ export function ChatComposer() {
   const handleEmojiClick = (emoji) => {
     setComposerText(composerText + emoji);
     setShowEmojiPicker(false);
+    // Refocus input immediately so pressing Enter sends the emoji right away
+    focusInput();
   };
 
   useEffect(() => {
@@ -82,13 +99,17 @@ export function ChatComposer() {
   }, []);
 
   return (
-    <footer className="relative shrink-0 border-t border-border px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-2">
+    <footer className="apple-glass relative shrink-0 border-t border-border/60 bg-background/85 px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-2">
       {showEmojiPicker ? (
-        <div className="absolute bottom-full left-3 mb-2 z-20 flex max-w-xs flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-2.5 shadow-xl backdrop-blur-md">
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="animate-message-pop absolute bottom-full left-3 z-20 mb-2 flex max-w-xs flex-wrap gap-1.5 rounded-2xl border border-border/60 bg-surface/95 p-2.5 shadow-xl backdrop-blur-md"
+        >
           {POPULAR_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => handleEmojiClick(emoji)}
               className="flex size-8 items-center justify-center rounded-lg text-lg transition-transform hover:scale-125 hover:bg-muted/10 active:scale-95"
             >
@@ -106,7 +127,11 @@ export function ChatComposer() {
             aria-hidden
           />
           <span className="flex-1 truncate">Uploading file...</span>
-          {uploadProgress > 0 && <span className="font-mono text-xs font-semibold tabular-nums text-accent">{uploadProgress}%</span>}
+          {uploadProgress > 0 && (
+            <span className="font-mono text-xs font-semibold tabular-nums text-accent">
+              {uploadProgress}%
+            </span>
+          )}
         </div>
       ) : null}
 
@@ -127,8 +152,12 @@ export function ChatComposer() {
           isIconOnly
           isDisabled={isSendingMedia}
           aria-label="Toggle emoji picker"
+          onMouseDown={(e) => e.preventDefault()}
           className="size-9 shrink-0 touch-manipulation self-end text-muted hover:text-foreground"
-          onPress={() => setShowEmojiPicker(!showEmojiPicker)}
+          onPress={() => {
+            setShowEmojiPicker(!showEmojiPicker);
+            focusInput();
+          }}
         >
           <Smile className="size-5 sm:size-6" strokeWidth={1.8} />
         </Button>
@@ -145,6 +174,7 @@ export function ChatComposer() {
         </Button>
 
         <TextArea
+          ref={textAreaRef}
           fullWidth
           variant="secondary"
           placeholder="Type a message"
@@ -157,10 +187,18 @@ export function ChatComposer() {
               handleSend();
             }
           }}
-          className="flex-1 rounded-full"
+          className="flex-1 rounded-2xl"
         />
 
-        <Button variant="primary" isIconOnly isDisabled={!composerText.trim()} onPress={handleSend}>
+        <Button
+          variant="primary"
+          isIconOnly
+          isDisabled={!composerText.trim()}
+          onMouseDown={(e) => e.preventDefault()}
+          onTouchStart={(e) => e.preventDefault()}
+          onPress={handleSend}
+          className="shrink-0 touch-manipulation rounded-full shadow-xs"
+        >
           <SendHorizontalIcon className="size-5" />
         </Button>
       </div>

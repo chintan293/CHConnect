@@ -41,6 +41,7 @@ function mapUserToConversation({ user, messages, authUser, onlineUsers }) {
     peer: {
       name: user.fullName,
       subtitle: user.email,
+      bio: user.bio || "Hey there! I am using CHConnect.",
       isOnline: onlineUsers.includes(user._id),
       avatarUrl: user.profilePic,
       initials: getInitials(user.fullName),
