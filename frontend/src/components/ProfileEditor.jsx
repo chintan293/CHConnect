@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Camera, Check, Loader2 } from "lucide-react";
-import { useAuthStore } from "../../store/useAuthStore";
+import { useAuthStore } from "../store/useAuthStore";
 
 export function ProfileEditor() {
   const { authUser, isUpdatingProfile, updateProfile } = useAuthStore();
