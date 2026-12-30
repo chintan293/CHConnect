@@ -21,6 +21,13 @@ export const useChatStore = create(
       sidebarTab: "chats",
       composerText: "",
       isSoundEnabled: true,
+      mediaUploadQuality: "standard",
+      spellCheckEnabled: true,
+      replaceEmojiEnabled: true,
+      enterIsSend: true,
+      desktopNotificationsEnabled: false,
+      showNotificationPreviews: true,
+      backgroundSyncEnabled: true,
       isSendingMedia: false,
       uploadProgress: 0,
       typingUsers: {},
@@ -270,6 +277,7 @@ export const useChatStore = create(
       },
 
       _handleSocketConnect: () => {
+        if (!get().backgroundSyncEnabled) return;
         get().getConversations();
         const activeId = get().activeConversationId;
         if (activeId) {
@@ -277,8 +285,31 @@ export const useChatStore = create(
         }
       },
 
-      _handleGlobalNewMessage: () => {
+      _handleGlobalNewMessage: (newMessage) => {
         get().getConversations();
+
+        const {
+          desktopNotificationsEnabled,
+          showNotificationPreviews,
+          activeConversationId,
+          users,
+        } = get();
+
+        const isViewingOtherChat = String(activeConversationId) !== String(newMessage.senderId);
+        if (
+          desktopNotificationsEnabled &&
+          (document.hidden || isViewingOtherChat) &&
+          typeof Notification !== "undefined" &&
+          Notification.permission === "granted"
+        ) {
+          const sender = users.find((u) => String(u._id) === String(newMessage.senderId));
+          const title = sender?.fullName || "CHConnect";
+          const body = showNotificationPreviews
+            ? newMessage.text || (newMessage.image ? "Sent a photo" : "Sent an attachment")
+            : "New message received";
+
+          new Notification(title, { body });
+        }
       },
 
       cleanupGlobalListener: () => {
@@ -306,6 +337,14 @@ export const useChatStore = create(
       setSidebarTab: (sidebarTab) => set({ sidebarTab }),
       setComposerText: (composerText) => set({ composerText }),
       setSoundEnabled: (isSoundEnabled) => set({ isSoundEnabled }),
+      setMediaUploadQuality: (mediaUploadQuality) => set({ mediaUploadQuality }),
+      setSpellCheckEnabled: (spellCheckEnabled) => set({ spellCheckEnabled }),
+      setReplaceEmojiEnabled: (replaceEmojiEnabled) => set({ replaceEmojiEnabled }),
+      setEnterIsSend: (enterIsSend) => set({ enterIsSend }),
+      setDesktopNotificationsEnabled: (desktopNotificationsEnabled) =>
+        set({ desktopNotificationsEnabled }),
+      setShowNotificationPreviews: (showNotificationPreviews) => set({ showNotificationPreviews }),
+      setBackgroundSyncEnabled: (backgroundSyncEnabled) => set({ backgroundSyncEnabled }),
 
       sendTextMessage: async (conversationId) => {
         const messageText = get().composerText.trim();
@@ -394,13 +433,16 @@ export const useChatStore = create(
 
         try {
           let fileToUpload = file;
+          const isHdQuality = get().mediaUploadQuality === "hd";
+          const targetMaxMB = isHdQuality ? 1.5 : 0.25;
+          const targetMaxDimension = isHdQuality ? 2048 : 1280;
 
-          // Compress images on client side to ~250KB before sending over network
-          if (isImage && file.size > 250 * 1024) {
+          // Compress images on client side according to selected Media Upload Quality
+          if (isImage && file.size > targetMaxMB * 1024 * 1024) {
             try {
               const compressed = await imageCompression(file, {
-                maxSizeMB: 0.25,
-                maxWidthOrHeight: 1280,
+                maxSizeMB: targetMaxMB,
+                maxWidthOrHeight: targetMaxDimension,
                 useWebWorker: true,
               });
               fileToUpload = new File([compressed], file.name, { type: compressed.type });
@@ -421,7 +463,16 @@ export const useChatStore = create(
     }),
     {
       name: "CHConnect-storage",
-      partialize: (state) => ({ isSoundEnabled: state.isSoundEnabled }),
+      partialize: (state) => ({
+        isSoundEnabled: state.isSoundEnabled,
+        mediaUploadQuality: state.mediaUploadQuality,
+        spellCheckEnabled: state.spellCheckEnabled,
+        replaceEmojiEnabled: state.replaceEmojiEnabled,
+        enterIsSend: state.enterIsSend,
+        desktopNotificationsEnabled: state.desktopNotificationsEnabled,
+        showNotificationPreviews: state.showNotificationPreviews,
+        backgroundSyncEnabled: state.backgroundSyncEnabled,
+      }),
     },
   ),
 );

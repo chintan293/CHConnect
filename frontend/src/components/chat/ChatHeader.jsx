@@ -1,19 +1,15 @@
 import { useState } from "react";
 import { Avatar, Button } from "@heroui/react";
-import { ChevronLeftIcon, InfoIcon, MailIcon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, InfoIcon, MailIcon, XIcon } from "lucide-react";
 import { AppLogo } from "../AppLogo";
 import { AvatarWithOnlineIndicator } from "./AvatarWithOnlineIndicator";
-import { ThemePresetPicker } from "../ThemePresetPicker";
-import { ThemeToggle } from "../ThemeToggle";
 import { useChatStore } from "../../store/useChatStore";
 import { useSelectedConversation } from "../../hooks/useSelectedConversation";
 
 export function ChatHeader() {
   const [isPeerProfileOpen, setIsPeerProfileOpen] = useState(false);
 
-  const isSoundEnabled = useChatStore((state) => state.isSoundEnabled);
   const setActiveConversationId = useChatStore((state) => state.setActiveConversationId);
-  const setSoundEnabled = useChatStore((state) => state.setSoundEnabled);
 
   const { activeConversation, isLargeScreen } = useSelectedConversation();
   const typingUsers = useChatStore((state) => state.typingUsers);
@@ -23,7 +19,7 @@ export function ChatHeader() {
 
   return (
     <>
-      <header className="apple-glass sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-1 border-b border-border/60 bg-background/80 px-1.5 py-1.5 sm:gap-2 sm:px-2 sm:py-2">
+      <header className="apple-glass sticky top-0 z-10 flex shrink-0 items-center gap-1 border-b border-border/60 bg-background/80 px-1.5 py-1.5 sm:gap-2 sm:px-2.5 sm:py-2">
         {activeConversation && !isLargeScreen ? (
           <Button
             variant="ghost"
@@ -53,7 +49,7 @@ export function ChatHeader() {
             </AvatarWithOnlineIndicator>
 
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold leading-tight group-hover:text-accent transition-colors">
+              <p className="truncate text-[15px] font-semibold leading-tight transition-colors group-hover:text-accent">
                 {peer.name}
               </p>
               <p className="truncate text-xs text-muted">
@@ -76,41 +72,20 @@ export function ChatHeader() {
           </div>
         )}
 
-        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5 sm:gap-1">
-          <div className="hidden min-[400px]:contents">
-            <ThemePresetPicker />
-          </div>
-
-          <ThemeToggle />
-
-          <Button
-            variant="ghost"
-            size="sm"
-            isIconOnly
-            className="shrink-0"
-            aria-pressed={isSoundEnabled}
-            onPress={() => setSoundEnabled(!isSoundEnabled)}
-          >
-            {isSoundEnabled ? (
-              <Volume2Icon className="size-5.5" strokeWidth={2} aria-hidden />
-            ) : (
-              <VolumeXIcon className="size-5.5" strokeWidth={2} aria-hidden />
-            )}
-          </Button>
-
-          {activeConversation ? (
+        {activeConversation ? (
+          <div className="ml-auto flex shrink-0 items-center">
             <Button
               variant="ghost"
               size="sm"
               isIconOnly
-              className="shrink-0"
+              className="shrink-0 rounded-full text-muted hover:text-foreground"
               aria-label="Close chat"
               onPress={() => setActiveConversationId(null)}
             >
-              <XIcon className="size-5.5" strokeWidth={2} aria-hidden />
+              <XIcon className="size-5" strokeWidth={2} aria-hidden />
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </header>
 
       {/* Peer Profile & Bio Modal (Shown when clicking peer's avatar or name) */}
@@ -139,7 +114,7 @@ export function ChatHeader() {
                 <img
                   src={peer.avatarUrl}
                   alt={peer.name}
-                  className="h-24 w-24 rounded-full object-cover ring-2 ring-accent/40 shadow-md"
+                  className="h-24 w-24 rounded-full object-cover shadow-md ring-2 ring-accent/40"
                 />
               ) : (
                 <div className="flex h-24 w-24 items-center justify-center rounded-full bg-accent/15 text-2xl font-bold text-accent ring-2 ring-accent/30">
