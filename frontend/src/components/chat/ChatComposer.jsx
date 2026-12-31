@@ -1,5 +1,5 @@
 import { Button, TextArea } from "@heroui/react";
-import { Paperclip, LoaderIcon, SendHorizontalIcon, Smile } from "lucide-react";
+import { Paperclip, LoaderIcon, SendHorizontalIcon, Smile, X } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import toast from "react-hot-toast";
 import useKeyboardSound from "../../hooks/useKeyboardSound";
@@ -18,8 +18,13 @@ export function ChatComposer() {
   const setComposerText = useChatStore((state) => state.setComposerText);
   const sendTyping = useChatStore((state) => state.sendTyping);
   const sendStopTyping = useChatStore((state) => state.sendStopTyping);
-  
-  const { activeConversationId } = useSelectedConversation();
+  const replyingTo = useChatStore((state) => state.replyingTo);
+  const setReplyingTo = useChatStore((state) => state.setReplyingTo);
+  const spellCheckEnabled = useChatStore((state) => state.spellCheckEnabled);
+  const replaceEmojiEnabled = useChatStore((state) => state.replaceEmojiEnabled);
+  const enterIsSend = useChatStore((state) => state.enterIsSend);
+
+  const { activeConversationId, activeConversation } = useSelectedConversation();
   const { playRandomKeyStrokeSound } = useKeyboardSound();
   const mediaInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
@@ -36,6 +41,12 @@ export function ChatComposer() {
       textAreaRef.current?.focus();
     });
   };
+
+  useEffect(() => {
+    if (replyingTo) {
+      focusInput();
+    }
+  }, [replyingTo]);
 
   const handleSend = async () => {
     if (!composerText.trim()) return;
@@ -54,7 +65,17 @@ export function ChatComposer() {
   };
 
   const handleComposerTextChange = (event) => {
-    const val = event.target.value;
+    let val = event.target.value;
+
+    if (replaceEmojiEnabled) {
+      val = val
+        .replace(/(^|\s):\)(?=\s|$)/g, "$1😊")
+        .replace(/(^|\s):D(?=\s|$)/g, "$1😄")
+        .replace(/(^|\s)<3(?=\s|$)/g, "$1❤️")
+        .replace(/(^|\s):\((?=\s|$)/g, "$1😢")
+        .replace(/(^|\s);D(?=\s|$)/g, "$1😉");
+    }
+
     setComposerText(val);
     playSoundIfEnabled();
 
@@ -119,6 +140,30 @@ export function ChatComposer() {
         </div>
       ) : null}
 
+      {replyingTo ? (
+        <div className="animate-message-pop mx-auto mb-2 flex items-center justify-between gap-2 rounded-2xl border-l-4 border-accent bg-surface/90 px-3 py-2 text-xs">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-accent">
+              Replying to{" "}
+              {replyingTo.role === "me"
+                ? "yourself"
+                : activeConversation?.peer?.name || "contact"}
+            </p>
+            <p className="truncate text-muted">
+              {replyingTo.text || (replyingTo.imageUrl ? "📷 Photo" : "📎 Attachment")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReplyingTo(null)}
+            aria-label="Cancel reply"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-muted/20 hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       {isSendingMedia ? (
         <div className="mx-auto mb-2 flex max-w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm text-muted">
           <LoaderIcon
@@ -179,10 +224,11 @@ export function ChatComposer() {
           variant="secondary"
           placeholder="Type a message"
           rows={1}
+          spellCheck={spellCheckEnabled}
           value={composerText}
           onChange={handleComposerTextChange}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (enterIsSend && event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               handleSend();
             }

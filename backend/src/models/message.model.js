@@ -49,6 +49,23 @@ const messageSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+
+    reactions: [
+        {
+            userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+            emoji: { type: String },
+        },
+    ],
+    replyTo: {
+        messageId: { type: mongoose.Schema.Types.ObjectId, ref: "Message" },
+        text: { type: String },
+        senderName: { type: String },
+    },
+    isPinned: {
+        type: Boolean,
+        default: false,
+    },
+
     },
     { timestamps: true },
 );

@@ -34,6 +34,10 @@ function mapUserToConversation({ user, messages, authUser, onlineUsers }) {
     clientId: message.clientId,
     status: message.status || (message.isRead ? "read" : "sent"),
     isRead: message.isRead || false,
+    reactions: message.reactions || [],
+    replyTo: message.replyTo || null,
+    isPinned: Boolean(message.isPinned),
+    createdAt: message.createdAt,
   }));
 
   return {

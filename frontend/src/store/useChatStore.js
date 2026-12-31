@@ -31,8 +31,12 @@ export const useChatStore = create(
       isSendingMedia: false,
       uploadProgress: 0,
       typingUsers: {},
+      replyingTo: null,
+      forwardingMessage: null,
 
       setUploadProgress: (uploadProgress) => set({ uploadProgress }),
+      setReplyingTo: (replyingTo) => set({ replyingTo }),
+      setForwardingMessage: (forwardingMessage) => set({ forwardingMessage }),
 
       getUsers: async () => {
         set({ isUsersLoading: true });
@@ -186,6 +190,59 @@ export const useChatStore = create(
         }
       },
 
+      reactToMessage: (messageId, emoji) => {
+        const socket = useAuthStore.getState().socket;
+        const receiverId = get().activeConversationId;
+        if (socket && receiverId && messageId) {
+          socket.emit("reactMessage", { messageId, emoji, receiverId });
+        }
+      },
+
+      pinMessage: (messageId) => {
+        const socket = useAuthStore.getState().socket;
+        const receiverId = get().activeConversationId;
+        if (socket && receiverId && messageId) {
+          socket.emit("pinMessage", { messageId, receiverId });
+        }
+      },
+
+      deleteMessage: (messageId) => {
+        const socket = useAuthStore.getState().socket;
+        const receiverId = get().activeConversationId;
+        if (socket && receiverId && messageId) {
+          socket.emit("deleteMessage", { messageId, receiverId });
+        }
+      },
+
+      forwardMessageToUser: async (targetUserId, message) => {
+        if (!targetUserId || !message) return;
+        const authUser = useAuthStore.getState().authUser;
+        const socket = useAuthStore.getState().socket;
+        const clientId = `tmp_${Date.now()}_${Math.random()}`;
+
+        try {
+          if (message.text && socket?.connected) {
+            socket.emit("sendTextMessage", {
+              receiverId: targetUserId,
+              text: message.text,
+              clientId,
+              senderName: authUser?.fullName,
+            });
+          } else {
+            await axiosInstance.post(`/messages/send/${targetUserId}`, {
+              text: message.text || "",
+              image: message.imageUrl || "",
+              clientId,
+            });
+          }
+          toast.success("Message forwarded");
+          set({ forwardingMessage: null });
+          get().getConversations();
+        } catch (error) {
+          toast.error("Failed to forward message");
+        }
+      },
+
       sendTyping: (receiverId) => {
         const socket = useAuthStore.getState().socket;
         if (socket && receiverId) {
@@ -211,6 +268,8 @@ export const useChatStore = create(
         socket.off("stopTyping");
         socket.off("messagesRead");
         socket.off("messagesDelivered");
+        socket.off("messageUpdated");
+        socket.off("messageDeleted");
 
         socket.on("newMessage", (newMessage) => {
           if (String(newMessage.senderId) !== String(userId)) return;
@@ -223,6 +282,20 @@ export const useChatStore = create(
             return { messages: [...state.messages, newMessage] };
           });
           get().markMessagesAsRead(userId);
+        });
+
+        socket.on("messageUpdated", (updatedMsg) => {
+          set((state) => ({
+            messages: state.messages.map((m) =>
+              String(m._id) === String(updatedMsg._id) ? updatedMsg : m
+            ),
+          }));
+        });
+
+        socket.on("messageDeleted", ({ messageId }) => {
+          set((state) => ({
+            messages: state.messages.filter((m) => String(m._id) !== String(messageId)),
+          }));
         });
 
         socket.on("typing", ({ senderId }) => {
@@ -263,6 +336,8 @@ export const useChatStore = create(
         socket?.off("stopTyping");
         socket?.off("messagesRead");
         socket?.off("messagesDelivered");
+        socket?.off("messageUpdated");
+        socket?.off("messageDeleted");
       },
 
       initGlobalListener: () => {
@@ -330,6 +405,7 @@ export const useChatStore = create(
             state.conversations.find((user) => user._id === activeConversationId) ||
             null,
           messages: activeConversationId ? state.messages : [],
+          replyingTo: null,
         }));
       },
 
@@ -354,12 +430,26 @@ export const useChatStore = create(
         const socket = useAuthStore.getState().socket;
         const myId = authUser?._id;
         const clientId = `tmp_${Date.now()}_${Math.random()}`;
+        const replyingTo = get().replyingTo;
+
+        const replyPayload = replyingTo
+          ? {
+              messageId: replyingTo.id,
+              text: replyingTo.text || (replyingTo.imageUrl ? "📷 Photo" : "📎 Attachment"),
+              senderName:
+                replyingTo.role === "me"
+                  ? authUser?.fullName || "You"
+                  : get().selectedUser?.fullName || "User",
+            }
+          : null;
+
         const optimisticMsg = {
           _id: clientId,
           clientId,
           senderId: myId,
           receiverId: conversationId,
           text: messageText,
+          replyTo: replyPayload,
           status: "sending",
           createdAt: new Date().toISOString(),
         };
@@ -367,6 +457,7 @@ export const useChatStore = create(
         set((state) => ({
           messages: [...state.messages, optimisticMsg],
           composerText: "",
+          replyingTo: null,
         }));
 
         if (socket?.connected) {
@@ -377,6 +468,7 @@ export const useChatStore = create(
               text: messageText,
               clientId,
               senderName: authUser?.fullName,
+              replyTo: replyPayload,
             },
             (response) => {
               if (response?.success && response.message) {

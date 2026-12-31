@@ -83,7 +83,7 @@ io.on("connection", async (socket) => {
     }
 
     // Fast WebSocket path for instant text delivery (<10ms to receiver)
-    socket.on("sendTextMessage", async ({ receiverId, text, clientId, senderName }, callback) => {
+    socket.on("sendTextMessage", async ({ receiverId, text, clientId, senderName, replyTo }, callback) => {
         try {
             if (!userId || !receiverId || !text?.trim()) return;
 
@@ -95,6 +95,7 @@ io.on("connection", async (socket) => {
                 receiverId,
                 text: text.trim(),
                 clientId,
+                replyTo: replyTo || undefined,
                 status: initialStatus,
                 isRead: false,
                 createdAt: new Date(),
@@ -138,6 +139,72 @@ io.on("connection", async (socket) => {
         } catch (err) {
             console.error("Socket sendTextMessage error:", err);
             if (callback) callback({ success: false });
+        }
+    });
+
+    // Toggle or update emoji reaction on a message
+    socket.on("reactMessage", async ({ messageId, emoji, receiverId }) => {
+        try {
+            if (!userId || !messageId || !receiverId) return;
+            const msg = await Message.findById(messageId);
+            if (!msg) return;
+
+            const existingIdx = msg.reactions.findIndex((r) => String(r.userId) === String(userId));
+            if (existingIdx !== -1) {
+                if (msg.reactions[existingIdx].emoji === emoji) {
+                    msg.reactions.splice(existingIdx, 1);
+                } else {
+                    msg.reactions[existingIdx].emoji = emoji;
+                }
+            } else {
+                msg.reactions.push({ userId, emoji });
+            }
+            await msg.save();
+
+            const cacheKey = `chat:${[userId.toString(), receiverId.toString()].sort().join(":")}`;
+            await pubClient.del(cacheKey);
+
+            io.to(userId.toString()).emit("messageUpdated", msg);
+            io.to(receiverId.toString()).emit("messageUpdated", msg);
+        } catch (err) {
+            console.error("Socket reactMessage error:", err);
+        }
+    });
+
+    // Pin or unpin a message in the conversation
+    socket.on("pinMessage", async ({ messageId, receiverId }) => {
+        try {
+            if (!userId || !messageId || !receiverId) return;
+            const msg = await Message.findById(messageId);
+            if (!msg) return;
+
+            msg.isPinned = !msg.isPinned;
+            await msg.save();
+
+            const cacheKey = `chat:${[userId.toString(), receiverId.toString()].sort().join(":")}`;
+            await pubClient.del(cacheKey);
+
+            io.to(userId.toString()).emit("messageUpdated", msg);
+            io.to(receiverId.toString()).emit("messageUpdated", msg);
+        } catch (err) {
+            console.error("Socket pinMessage error:", err);
+        }
+    });
+
+    // Delete sender's own message for everyone
+    socket.on("deleteMessage", async ({ messageId, receiverId }) => {
+        try {
+            if (!userId || !messageId || !receiverId) return;
+            const msg = await Message.findOneAndDelete({ _id: messageId, senderId: userId });
+            if (!msg) return;
+
+            const cacheKey = `chat:${[userId.toString(), receiverId.toString()].sort().join(":")}`;
+            await pubClient.del(cacheKey);
+
+            io.to(userId.toString()).emit("messageDeleted", { messageId });
+            io.to(receiverId.toString()).emit("messageDeleted", { messageId });
+        } catch (err) {
+            console.error("Socket deleteMessage error:", err);
         }
     });
 
